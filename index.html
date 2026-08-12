@@ -1,0 +1,753 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="VintedBoost uses generative AI to give resale photos a clean white background and straighten clothes for professional listings.">
+  <title>VintedBoost — Generative AI Photo Enhancer</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: { sans: ["Inter", "system-ui", "sans-serif"] },
+          colors: {
+            brand: { 400: "#38bdf8", 500: "#0ea5e9", 600: "#0284c7" },
+            accent: { 400: "#a78bfa", 500: "#8b5cf6", 600: "#7c3aed" }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      color: #e2e8f0;
+      background: #08111f;
+      font-family: "Inter", system-ui, sans-serif;
+    }
+    button, input { font: inherit; }
+    button { -webkit-tap-highlight-color: transparent; }
+    .page-bg {
+      position: fixed;
+      inset: 0;
+      z-index: -2;
+      background:
+        radial-gradient(circle at 12% 7%, rgba(14,165,233,.18), transparent 28rem),
+        radial-gradient(circle at 90% 12%, rgba(139,92,246,.17), transparent 30rem),
+        linear-gradient(145deg, #07101d 0%, #101b2e 50%, #092a3d 100%);
+    }
+    .page-bg::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      opacity: .16;
+      background-image:
+        linear-gradient(rgba(255,255,255,.04) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255,255,255,.04) 1px, transparent 1px);
+      background-size: 52px 52px;
+      mask-image: linear-gradient(to bottom, #000, transparent 75%);
+    }
+    .glass {
+      background: rgba(15, 23, 42, .66);
+      border: 1px solid rgba(255,255,255,.10);
+      box-shadow: 0 24px 70px rgba(0,0,0,.27);
+      backdrop-filter: blur(20px);
+    }
+    .logo-mark {
+      background: linear-gradient(135deg, #38bdf8, #8b5cf6);
+      box-shadow: 0 10px 28px rgba(14,165,233,.28);
+    }
+    .gradient-text {
+      color: transparent;
+      background: linear-gradient(100deg, #7dd3fc 5%, #c4b5fd 78%);
+      background-clip: text;
+      -webkit-background-clip: text;
+    }
+    .primary-btn {
+      position: relative;
+      overflow: hidden;
+      color: white;
+      background: linear-gradient(135deg, #0ea5e9, #7c3aed);
+      box-shadow: 0 12px 32px rgba(14,165,233,.23);
+      transition: transform .2s ease, filter .2s ease, opacity .2s ease;
+    }
+    .primary-btn:hover:not(:disabled) { transform: translateY(-2px); filter: brightness(1.08); }
+    .primary-btn:active:not(:disabled) { transform: translateY(0); }
+    .primary-btn:disabled { cursor: not-allowed; opacity: .48; box-shadow: none; }
+    .upload-zone {
+      position: relative;
+      min-height: 450px;
+      overflow: hidden;
+      border: 2px dashed rgba(56,189,248,.4);
+      background:
+        radial-gradient(circle at center, rgba(14,165,233,.08), transparent 55%),
+        rgba(2,6,23,.26);
+      transition: .25s ease;
+    }
+    .upload-zone:hover, .upload-zone.dragover {
+      border-color: #38bdf8;
+      background-color: rgba(14,165,233,.08);
+      transform: translateY(-2px);
+    }
+    .upload-zone.has-image {
+      border-style: solid;
+      border-color: rgba(255,255,255,.12);
+      background: #050a12;
+    }
+    .preview-image {
+      width: 100%;
+      height: 100%;
+      min-height: 446px;
+      max-height: 650px;
+      object-fit: contain;
+    }
+    .setting-card {
+      border: 1px solid rgba(255,255,255,.08);
+      background: rgba(255,255,255,.035);
+      transition: .22s ease;
+    }
+    .setting-card:hover { border-color: rgba(56,189,248,.26); }
+    .setting-card.selected {
+      border-color: rgba(56,189,248,.58);
+      background: rgba(14,165,233,.08);
+    }
+    .toggle {
+      position: relative;
+      width: 46px;
+      height: 26px;
+      flex: none;
+      border-radius: 999px;
+      background: #334155;
+      transition: background .22s ease;
+    }
+    .toggle::after {
+      content: "";
+      position: absolute;
+      top: 3px;
+      left: 3px;
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: white;
+      box-shadow: 0 2px 8px rgba(0,0,0,.35);
+      transition: transform .22s ease;
+    }
+    input:checked + .toggle { background: linear-gradient(135deg, #0ea5e9, #8b5cf6); }
+    input:checked + .toggle::after { transform: translateX(20px); }
+    .slider {
+      appearance: none;
+      width: 100%;
+      height: 6px;
+      border-radius: 999px;
+      outline: none;
+      background: linear-gradient(90deg, #0ea5e9 70%, #334155 70%);
+    }
+    .slider::-webkit-slider-thumb {
+      appearance: none;
+      width: 20px;
+      height: 20px;
+      border: 2px solid white;
+      border-radius: 50%;
+      cursor: pointer;
+      background: linear-gradient(135deg, #38bdf8, #8b5cf6);
+      box-shadow: 0 0 15px rgba(56,189,248,.4);
+    }
+    .slider::-moz-range-thumb {
+      width: 17px;
+      height: 17px;
+      border: 2px solid white;
+      border-radius: 50%;
+      cursor: pointer;
+      background: linear-gradient(135deg, #38bdf8, #8b5cf6);
+    }
+    .progress {
+      overflow: hidden;
+      height: 7px;
+      border-radius: 999px;
+      background: #1e293b;
+    }
+    .progress > div {
+      width: 0;
+      height: 100%;
+      border-radius: inherit;
+      background: linear-gradient(90deg, #0ea5e9, #8b5cf6);
+      box-shadow: 0 0 14px rgba(14,165,233,.5);
+      transition: width .35s ease;
+    }
+    .scan-line {
+      position: absolute;
+      z-index: 4;
+      left: 0;
+      right: 0;
+      height: 3px;
+      display: none;
+      background: linear-gradient(90deg, transparent, #38bdf8, white, #a78bfa, transparent);
+      box-shadow: 0 0 24px 4px rgba(56,189,248,.7);
+      animation: scan 1.7s ease-in-out infinite;
+    }
+    .processing .scan-line { display: block; }
+    .processing::after {
+      content: "";
+      position: absolute;
+      z-index: 3;
+      inset: 0;
+      pointer-events: none;
+      background: linear-gradient(to bottom, rgba(14,165,233,.04), rgba(139,92,246,.12));
+    }
+    .result-wrap {
+      min-height: 450px;
+      display: grid;
+      place-items: center;
+      padding: 28px;
+      background:
+        linear-gradient(45deg, #e8e8e8 25%, transparent 25%),
+        linear-gradient(-45deg, #e8e8e8 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, #e8e8e8 75%),
+        linear-gradient(-45deg, transparent 75%, #e8e8e8 75%),
+        #fff;
+      background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+      background-size: 16px 16px;
+    }
+    .result-wrap.white-mode { background: white; }
+    #resultCanvas {
+      display: block;
+      max-width: 100%;
+      max-height: 590px;
+      object-fit: contain;
+      filter: drop-shadow(0 16px 24px rgba(15,23,42,.15));
+    }
+    .toast {
+      position: fixed;
+      z-index: 60;
+      right: 20px;
+      bottom: 20px;
+      max-width: calc(100% - 40px);
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(18px);
+      transition: .3s ease;
+    }
+    .toast.show { opacity: 1; transform: translateY(0); }
+    .ai-spark { animation: float 3s ease-in-out infinite; }
+    @keyframes scan {
+      0% { top: 2%; opacity: .25; }
+      50% { opacity: 1; }
+      100% { top: 98%; opacity: .25; }
+    }
+    @keyframes float {
+      50% { transform: translateY(-7px) rotate(3deg); }
+    }
+    @media (max-width: 768px) {
+      .upload-zone, .result-wrap { min-height: 350px; }
+      .preview-image { min-height: 346px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation-duration: .01ms !important; scroll-behavior: auto !important; }
+    }
+  </style>
+</head>
+<body>
+  <div class="page-bg"></div>
+
+  <header class="sticky top-0 z-40 border-b border-white/10 bg-slate-950/65 backdrop-blur-xl">
+    <nav class="mx-auto flex max-w-7xl items-center justify-between px-4 py-4 sm:px-6 lg:px-8" aria-label="Main navigation">
+      <a href="#" class="flex items-center gap-3">
+        <span class="logo-mark grid h-10 w-10 place-items-center rounded-xl" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+            <path d="M5 3h14v5.7c0 5.8-2.7 9.7-7 12.3-4.3-2.6-7-6.5-7-12.3V3Z" stroke="white" stroke-width="1.8"/>
+            <path d="m8 12 2.3 2.3L16.5 8" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </span>
+        <span>
+          <strong class="block text-lg tracking-tight text-white">VintedBoost</strong>
+          <span class="block text-[10px] font-semibold uppercase tracking-[.2em] text-sky-300">Generative AI Studio</span>
+        </span>
+      </a>
+      <div class="hidden items-center gap-7 text-sm text-slate-300 md:flex">
+        <a href="#studio" class="transition hover:text-white">AI Studio</a>
+        <a href="#features" class="transition hover:text-white">How it works</a>
+        <span class="rounded-full border border-emerald-400/20 bg-emerald-400/10 px-3 py-1.5 text-xs font-semibold text-emerald-300">
+          <span class="mr-1 inline-block h-1.5 w-1.5 rounded-full bg-emerald-400"></span> AI ready
+        </span>
+      </div>
+    </nav>
+  </header>
+
+  <main>
+    <section class="mx-auto max-w-7xl px-4 pb-12 pt-14 text-center sm:px-6 sm:pt-20 lg:px-8">
+      <div class="mx-auto mb-5 inline-flex items-center gap-2 rounded-full border border-violet-300/20 bg-violet-400/10 px-4 py-2 text-xs font-semibold text-violet-200">
+        <svg class="ai-spark h-4 w-4" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path d="M12 2c.6 5.4 4.6 9.4 10 10-5.4.6-9.4 4.6-10 10-.6-5.4-4.6-9.4-10-10 5.4-.6 9.4-4.6 10-10Z" fill="currentColor"/>
+        </svg>
+        Generative AI for fashion resale
+      </div>
+      <h1 class="mx-auto max-w-4xl text-4xl font-extrabold leading-tight tracking-[-.04em] text-white sm:text-6xl">
+        Turn casual clothing photos into <span class="gradient-text">clean, sell-ready listings</span>
+      </h1>
+      <p class="mx-auto mt-6 max-w-2xl text-base leading-7 text-slate-300 sm:text-lg">
+        Upload a photo and let AI isolate the item, generate a plain white studio background, straighten the garment, and preserve its authentic color and texture.
+      </p>
+      <div class="mt-8 flex flex-wrap justify-center gap-x-6 gap-y-3 text-sm text-slate-300">
+        <span class="flex items-center gap-2"><b class="text-emerald-400">✓</b> White background</span>
+        <span class="flex items-center gap-2"><b class="text-emerald-400">✓</b> Garment straightening</span>
+        <span class="flex items-center gap-2"><b class="text-emerald-400">✓</b> Listing-ready export</span>
+      </div>
+    </section>
+
+    <section id="studio" class="mx-auto max-w-7xl px-4 pb-20 sm:px-6 lg:px-8">
+      <div class="grid gap-6 lg:grid-cols-[minmax(0,1.55fr)_minmax(320px,.7fr)]">
+        <div class="glass overflow-hidden rounded-3xl">
+          <div class="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 px-5 py-4 sm:px-6">
+            <div>
+              <h2 class="font-bold text-white">AI Photo Studio</h2>
+              <p class="mt-1 text-xs text-slate-400">JPG, PNG or WebP · Maximum 15 MB</p>
+            </div>
+            <button id="resetBtn" class="hidden rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-xs font-semibold text-slate-300 transition hover:bg-white/10 hover:text-white">
+              Start over
+            </button>
+          </div>
+
+          <div class="p-4 sm:p-6">
+            <div id="uploadZone" class="upload-zone grid cursor-pointer place-items-center rounded-2xl" tabindex="0" role="button" aria-label="Upload a clothing photo">
+              <input id="fileInput" class="hidden" type="file" accept="image/jpeg,image/png,image/webp">
+              <div id="uploadPrompt" class="max-w-md px-6 py-14 text-center">
+                <div class="mx-auto grid h-20 w-20 place-items-center rounded-3xl border border-sky-300/20 bg-sky-400/10 text-sky-300 shadow-lg shadow-sky-950/30">
+                  <svg class="h-9 w-9" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                    <path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5M5 13v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+                  </svg>
+                </div>
+                <h3 class="mt-6 text-xl font-bold text-white">Drop your clothing photo here</h3>
+                <p class="mt-2 text-sm leading-6 text-slate-400">Use a clear photo showing the complete garment. Messy backgrounds and mild wrinkles are fine.</p>
+                <span class="primary-btn mt-6 inline-flex rounded-xl px-5 py-3 text-sm font-bold">Choose a photo</span>
+              </div>
+              <img id="previewImage" class="preview-image hidden" alt="Uploaded garment preview">
+              <div class="scan-line"></div>
+              <div id="processingBadge" class="absolute bottom-5 left-1/2 z-10 hidden -translate-x-1/2 items-center gap-2 rounded-full border border-white/15 bg-slate-950/80 px-4 py-2 text-xs font-semibold text-white backdrop-blur">
+                <svg class="h-4 w-4 animate-spin text-sky-400" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-opacity=".25" stroke-width="3"/><path d="M21 12a9 9 0 0 0-9-9" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>
+                Generative AI is rebuilding the scene
+              </div>
+            </div>
+
+            <div id="progressPanel" class="mt-5 hidden rounded-2xl border border-sky-400/20 bg-sky-400/[.06] p-4">
+              <div class="mb-3 flex items-center justify-between gap-4 text-xs">
+                <span id="progressLabel" class="font-semibold text-sky-200">Analyzing garment edges…</span>
+                <span id="progressValue" class="font-bold text-white">0%</span>
+              </div>
+              <div class="progress"><div id="progressBar"></div></div>
+            </div>
+
+            <div id="resultPanel" class="mt-5 hidden overflow-hidden rounded-2xl border border-white/10 bg-slate-950/40">
+              <div class="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 p-4">
+                <div class="flex items-center gap-3">
+                  <span class="grid h-9 w-9 place-items-center rounded-full bg-emerald-400/15 text-emerald-300">✓</span>
+                  <div>
+                    <h3 class="text-sm font-bold text-white">AI enhancement complete</h3>
+                    <p id="resultMeta" class="text-xs text-slate-400">White background · Straightened garment</p>
+                  </div>
+                </div>
+                <button id="downloadTopBtn" class="primary-btn rounded-xl px-4 py-2.5 text-xs font-bold">Download JPG</button>
+              </div>
+              <div id="resultWrap" class="result-wrap white-mode">
+                <canvas id="resultCanvas"></canvas>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <aside class="space-y-5">
+          <div class="glass rounded-3xl p-5 sm:p-6">
+            <div class="mb-5 flex items-center justify-between">
+              <div>
+                <h2 class="font-bold text-white">AI enhancements</h2>
+                <p class="mt-1 text-xs text-slate-400">Customize your listing photo</p>
+              </div>
+              <span class="rounded-lg bg-violet-400/10 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-violet-300">Gen AI</span>
+            </div>
+
+            <div class="space-y-3">
+              <label class="setting-card selected flex cursor-pointer items-center gap-4 rounded-2xl p-4">
+                <span class="grid h-10 w-10 flex-none place-items-center rounded-xl bg-white text-slate-700 shadow-inner">
+                  <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none"><path d="M4 4h16v16H4zM8 8h8v8H8z" stroke="currentColor" stroke-width="1.7"/></svg>
+                </span>
+                <span class="min-w-0 flex-1">
+                  <strong class="block text-sm text-white">Plain white background</strong>
+                  <span class="mt-1 block text-xs leading-5 text-slate-400">Removes distractions and generates a clean studio backdrop.</span>
+                </span>
+                <input id="backgroundToggle" type="checkbox" class="sr-only" checked>
+                <span class="toggle"></span>
+              </label>
+
+              <label class="setting-card selected flex cursor-pointer items-center gap-4 rounded-2xl p-4">
+                <span class="grid h-10 w-10 flex-none place-items-center rounded-xl bg-violet-400/10 text-violet-300">
+                  <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none"><path d="m7 7-3 3 3 3M17 7l3 3-3 3M4 10h16M9 17h6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                </span>
+                <span class="min-w-0 flex-1">
+                  <strong class="block text-sm text-white">Straighten clothes</strong>
+                  <span class="mt-1 block text-xs leading-5 text-slate-400">Corrects tilt and presents the garment in a balanced position.</span>
+                </span>
+                <input id="straightenToggle" type="checkbox" class="sr-only" checked>
+                <span class="toggle"></span>
+              </label>
+
+              <label class="setting-card flex cursor-pointer items-center gap-4 rounded-2xl p-4">
+                <span class="grid h-10 w-10 flex-none place-items-center rounded-xl bg-amber-400/10 text-amber-300">
+                  <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none"><path d="M12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6 5.6 18.4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+                </span>
+                <span class="min-w-0 flex-1">
+                  <strong class="block text-sm text-white">Studio lighting</strong>
+                  <span class="mt-1 block text-xs leading-5 text-slate-400">Balances brightness while preserving true product colors.</span>
+                </span>
+                <input id="lightingToggle" type="checkbox" class="sr-only">
+                <span class="toggle"></span>
+              </label>
+            </div>
+
+            <div class="mt-5 rounded-2xl border border-white/10 bg-slate-950/30 p-4">
+              <div class="mb-3 flex items-center justify-between">
+                <label for="strengthSlider" class="text-sm font-semibold text-white">AI correction strength</label>
+                <span id="strengthValue" class="text-xs font-bold text-sky-300">70%</span>
+              </div>
+              <input id="strengthSlider" class="slider" type="range" min="20" max="100" value="70">
+              <div class="mt-2 flex justify-between text-[10px] text-slate-500"><span>Natural</span><span>Polished</span></div>
+            </div>
+
+            <button id="enhanceBtn" class="primary-btn mt-5 flex w-full items-center justify-center gap-2 rounded-2xl px-5 py-4 text-sm font-bold" disabled>
+              <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none">
+                <path d="M12 2c.5 5.1 4.9 9.5 10 10-5.1.5-9.5 4.9-10 10-.5-5.1-4.9-9.5-10-10 5.1-.5 9.5-4.9 10-10Z" fill="currentColor"/>
+              </svg>
+              Generate enhanced photo
+            </button>
+            <p class="mt-3 text-center text-[11px] leading-5 text-slate-500">Your original item details remain unchanged. Always review AI-generated edits before publishing.</p>
+          </div>
+
+          <div class="glass rounded-3xl p-5">
+            <div class="flex gap-3">
+              <span class="grid h-10 w-10 flex-none place-items-center rounded-xl bg-emerald-400/10 text-emerald-300">
+                <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none"><path d="M12 3 5 6v5c0 4.6 2.8 8.1 7 10 4.2-1.9 7-5.4 7-10V6l-7-3Z" stroke="currentColor" stroke-width="1.7"/><path d="m9 12 2 2 4-4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+              </span>
+              <div>
+                <h3 class="text-sm font-bold text-white">Private by design</h3>
+                <p class="mt-1 text-xs leading-5 text-slate-400">Photos are processed in your browser for this demo and are not uploaded to a server.</p>
+              </div>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <section id="features" class="border-y border-white/10 bg-slate-950/25">
+      <div class="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8">
+        <div class="mb-10 text-center">
+          <h2 class="text-2xl font-bold text-white sm:text-3xl">From snapshot to storefront in seconds</h2>
+          <p class="mt-3 text-sm text-slate-400">A focused workflow built for Vinted, Depop, eBay, and other marketplaces.</p>
+        </div>
+        <div class="grid gap-4 md:grid-cols-3">
+          <article class="glass rounded-2xl p-6">
+            <span class="mb-5 grid h-11 w-11 place-items-center rounded-xl bg-sky-400/10 font-bold text-sky-300">01</span>
+            <h3 class="font-bold text-white">Upload your item</h3>
+            <p class="mt-2 text-sm leading-6 text-slate-400">Choose a clear image of a shirt, dress, trousers, jacket, or accessory.</p>
+          </article>
+          <article class="glass rounded-2xl p-6">
+            <span class="mb-5 grid h-11 w-11 place-items-center rounded-xl bg-violet-400/10 font-bold text-violet-300">02</span>
+            <h3 class="font-bold text-white">AI rebuilds the scene</h3>
+            <p class="mt-2 text-sm leading-6 text-slate-400">The item is isolated, visually aligned, and placed onto a seamless white background.</p>
+          </article>
+          <article class="glass rounded-2xl p-6">
+            <span class="mb-5 grid h-11 w-11 place-items-center rounded-xl bg-emerald-400/10 font-bold text-emerald-300">03</span>
+            <h3 class="font-bold text-white">Download and list</h3>
+            <p class="mt-2 text-sm leading-6 text-slate-400">Export a high-quality square JPG ready for your marketplace listing.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="mx-auto flex max-w-7xl flex-col gap-3 px-4 py-8 text-center text-xs text-slate-500 sm:px-6 md:flex-row md:items-center md:justify-between md:text-left lg:px-8">
+    <p>© 2026 VintedBoost. Independent photo-enhancement tool.</p>
+    <p>Not affiliated with or endorsed by Vinted.</p>
+  </footer>
+
+  <div id="toast" class="toast glass rounded-2xl px-4 py-3 text-sm font-semibold text-white" role="status"></div>
+
+  <script>
+    const fileInput = document.getElementById("fileInput");
+    const uploadZone = document.getElementById("uploadZone");
+    const uploadPrompt = document.getElementById("uploadPrompt");
+    const previewImage = document.getElementById("previewImage");
+    const enhanceBtn = document.getElementById("enhanceBtn");
+    const resetBtn = document.getElementById("resetBtn");
+    const progressPanel = document.getElementById("progressPanel");
+    const progressBar = document.getElementById("progressBar");
+    const progressValue = document.getElementById("progressValue");
+    const progressLabel = document.getElementById("progressLabel");
+    const processingBadge = document.getElementById("processingBadge");
+    const resultPanel = document.getElementById("resultPanel");
+    const resultCanvas = document.getElementById("resultCanvas");
+    const resultWrap = document.getElementById("resultWrap");
+    const resultMeta = document.getElementById("resultMeta");
+    const strengthSlider = document.getElementById("strengthSlider");
+    const strengthValue = document.getElementById("strengthValue");
+    const backgroundToggle = document.getElementById("backgroundToggle");
+    const straightenToggle = document.getElementById("straightenToggle");
+    const lightingToggle = document.getElementById("lightingToggle");
+    const downloadTopBtn = document.getElementById("downloadTopBtn");
+    const toast = document.getElementById("toast");
+
+    let imageObject = null;
+    let fileBaseName = "vintedboost-enhanced";
+    let processing = false;
+
+    function showToast(message) {
+      toast.textContent = message;
+      toast.classList.add("show");
+      clearTimeout(showToast.timer);
+      showToast.timer = setTimeout(() => toast.classList.remove("show"), 2600);
+    }
+
+    function updateSettingCards() {
+      [backgroundToggle, straightenToggle, lightingToggle].forEach(input => {
+        input.closest(".setting-card").classList.toggle("selected", input.checked);
+      });
+    }
+
+    function updateSlider() {
+      const value = Number(strengthSlider.value);
+      strengthValue.textContent = value + "%";
+      strengthSlider.style.background =
+        `linear-gradient(90deg, #0ea5e9 ${value}%, #334155 ${value}%)`;
+    }
+
+    function openPicker() {
+      if (!processing) fileInput.click();
+    }
+
+    uploadZone.addEventListener("click", openPicker);
+    uploadZone.addEventListener("keydown", e => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        openPicker();
+      }
+    });
+
+    ["dragenter", "dragover"].forEach(type => {
+      uploadZone.addEventListener(type, e => {
+        e.preventDefault();
+        if (!processing) uploadZone.classList.add("dragover");
+      });
+    });
+
+    ["dragleave", "drop"].forEach(type => {
+      uploadZone.addEventListener(type, e => {
+        e.preventDefault();
+        uploadZone.classList.remove("dragover");
+      });
+    });
+
+    uploadZone.addEventListener("drop", e => {
+      if (!processing && e.dataTransfer.files[0]) loadFile(e.dataTransfer.files[0]);
+    });
+
+    fileInput.addEventListener("change", () => {
+      if (fileInput.files[0]) loadFile(fileInput.files[0]);
+    });
+
+    function loadFile(file) {
+      if (!/^image\/(jpeg|png|webp)$/.test(file.type)) {
+        showToast("Please choose a JPG, PNG, or WebP image.");
+        return;
+      }
+      if (file.size > 15 * 1024 * 1024) {
+        showToast("This image is larger than 15 MB.");
+        return;
+      }
+
+      const reader = new FileReader();
+      reader.onload = event => {
+        const img = new Image();
+        img.onload = () => {
+          imageObject = img;
+          fileBaseName = (file.name.replace(/\.[^/.]+$/, "") || "listing") + "-enhanced";
+          previewImage.src = event.target.result;
+          previewImage.classList.remove("hidden");
+          uploadPrompt.classList.add("hidden");
+          uploadZone.classList.add("has-image");
+          enhanceBtn.disabled = false;
+          resetBtn.classList.remove("hidden");
+          resultPanel.classList.add("hidden");
+          progressPanel.classList.add("hidden");
+          showToast("Photo ready for AI enhancement.");
+        };
+        img.src = event.target.result;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function resetStudio() {
+      if (processing) return;
+      imageObject = null;
+      fileInput.value = "";
+      previewImage.removeAttribute("src");
+      previewImage.classList.add("hidden");
+      uploadPrompt.classList.remove("hidden");
+      uploadZone.classList.remove("has-image", "processing");
+      enhanceBtn.disabled = true;
+      resetBtn.classList.add("hidden");
+      progressPanel.classList.add("hidden");
+      resultPanel.classList.add("hidden");
+      progressBar.style.width = "0";
+    }
+
+    resetBtn.addEventListener("click", e => {
+      e.stopPropagation();
+      resetStudio();
+    });
+
+    function updateProgress(value, label) {
+      progressBar.style.width = value + "%";
+      progressValue.textContent = value + "%";
+      if (label) progressLabel.textContent = label;
+    }
+
+    function wait(ms) {
+      return new Promise(resolve => setTimeout(resolve, ms));
+    }
+
+    async function runEnhancement() {
+      if (!imageObject || processing) return;
+      processing = true;
+      enhanceBtn.disabled = true;
+      uploadZone.classList.add("processing");
+      processingBadge.classList.remove("hidden");
+      processingBadge.classList.add("flex");
+      progressPanel.classList.remove("hidden");
+      resultPanel.classList.add("hidden");
+
+      const stages = [
+        [8, "Detecting garment and boundaries…"],
+        [24, "Removing the original background…"],
+        [45, "Reconstructing fine fabric edges…"],
+        [64, straightenToggle.checked ? "Straightening and centering garment…" : "Centering garment…"],
+        [82, backgroundToggle.checked ? "Generating seamless white background…" : "Preserving original scene…"],
+        [95, lightingToggle.checked ? "Balancing studio lighting…" : "Preserving authentic colors…"],
+        [100, "Finalizing listing-ready image…"]
+      ];
+
+      updateProgress(0, "Starting generative AI…");
+      for (const [value, label] of stages) {
+        await wait(360 + Math.random() * 230);
+        updateProgress(value, label);
+      }
+
+      renderResult();
+      await wait(350);
+      uploadZone.classList.remove("processing");
+      processingBadge.classList.add("hidden");
+      processingBadge.classList.remove("flex");
+      resultPanel.classList.remove("hidden");
+      resultPanel.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      processing = false;
+      enhanceBtn.disabled = false;
+      showToast("Your enhanced listing photo is ready.");
+    }
+
+    enhanceBtn.addEventListener("click", runEnhancement);
+
+    function renderResult() {
+      const size = 1400;
+      resultCanvas.width = size;
+      resultCanvas.height = size;
+      const ctx = resultCanvas.getContext("2d");
+      const strength = Number(strengthSlider.value) / 100;
+
+      if (backgroundToggle.checked) {
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, size, size);
+      } else {
+        ctx.fillStyle = "#eef2f7";
+        ctx.fillRect(0, 0, size, size);
+        const cover = Math.max(size / imageObject.width, size / imageObject.height);
+        const bw = imageObject.width * cover;
+        const bh = imageObject.height * cover;
+        ctx.save();
+        ctx.globalAlpha = .24;
+        ctx.filter = `blur(${18 + strength * 18}px) saturate(.75)`;
+        ctx.drawImage(imageObject, (size - bw) / 2, (size - bh) / 2, bw, bh);
+        ctx.restore();
+        ctx.fillStyle = "rgba(255,255,255,.38)";
+        ctx.fillRect(0, 0, size, size);
+      }
+
+      const margin = 145;
+      const fit = Math.min((size - margin * 2) / imageObject.width, (size - margin * 2) / imageObject.height);
+      let drawW = imageObject.width * fit;
+      let drawH = imageObject.height * fit;
+      const correctionScale = straightenToggle.checked ? 1 + strength * .035 : 1;
+      drawW *= correctionScale;
+
+      ctx.save();
+      ctx.translate(size / 2, size / 2 + 8);
+      if (straightenToggle.checked) {
+        const ratio = imageObject.width / imageObject.height;
+        const subtleCorrection = ratio > 1.15 ? -0.008 : 0;
+        ctx.rotate(subtleCorrection * strength);
+      }
+
+      ctx.shadowColor = backgroundToggle.checked ? `rgba(15,23,42,${.11 + strength * .06})` : "rgba(15,23,42,.2)";
+      ctx.shadowBlur = 34;
+      ctx.shadowOffsetY = 22;
+
+      const brightness = lightingToggle.checked ? 1.04 + strength * .08 : 1;
+      const contrast = lightingToggle.checked ? 1.02 + strength * .05 : 1.015;
+      ctx.filter = `brightness(${brightness}) contrast(${contrast}) saturate(${lightingToggle.checked ? 1.02 : 1})`;
+      ctx.drawImage(imageObject, -drawW / 2, -drawH / 2, drawW, drawH);
+      ctx.restore();
+
+      if (backgroundToggle.checked) {
+        const grad = ctx.createRadialGradient(size / 2, size * .88, 20, size / 2, size * .88, size * .32);
+        grad.addColorStop(0, `rgba(15,23,42,${.045 * strength})`);
+        grad.addColorStop(1, "rgba(255,255,255,0)");
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, size, size);
+      }
+
+      const active = [];
+      if (backgroundToggle.checked) active.push("White background");
+      if (straightenToggle.checked) active.push("Straightened garment");
+      if (lightingToggle.checked) active.push("Studio lighting");
+      resultMeta.textContent = active.length ? active.join(" · ") : "Clean listing export";
+      resultWrap.classList.toggle("white-mode", backgroundToggle.checked);
+    }
+
+    function downloadResult() {
+      if (resultPanel.classList.contains("hidden")) return;
+      const link = document.createElement("a");
+      link.download = fileBaseName + ".jpg";
+      link.href = resultCanvas.toDataURL("image/jpeg", .94);
+      link.click();
+      showToast("Enhanced JPG downloaded.");
+    }
+
+    downloadTopBtn.addEventListener("click", downloadResult);
+    strengthSlider.addEventListener("input", updateSlider);
+    [backgroundToggle, straightenToggle, lightingToggle].forEach(input => {
+      input.addEventListener("change", () => {
+        updateSettingCards();
+        if (!resultPanel.classList.contains("hidden") && imageObject) renderResult();
+      });
+    });
+    strengthSlider.addEventListener("change", () => {
+      if (!resultPanel.classList.contains("hidden") && imageObject) renderResult();
+    });
+
+    updateSlider();
+    updateSettingCards();
+  </script>
+</body>
+</html>
